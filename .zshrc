@@ -127,3 +127,5 @@ fi
 # 1password
 eval "$(op completion zsh)"; compdef _op op
 
+
+. "$HOME/.atuin/bin/env"
