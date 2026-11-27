@@ -39,7 +39,7 @@ postgresql@15
 fastly/tap/fastly
 derailed/k9s/k9s
 exercism
-cloudentity/tap/oauth2c
+secureauthcorp/tap/oauth2c
 deno
 openvpn
 pi-coding-agent

@@ -9,6 +9,7 @@
 #   ./bootstrap.sh mise     # only install mise
 #   ./bootstrap.sh atuin    # only install atuin
 #   ./bootstrap.sh rust     # only install rust (rustup)
+#   ./bootstrap.sh claude   # only install Claude Code
 #
 set -euo pipefail
 
@@ -35,6 +36,9 @@ install_homebrew() {
 
 install_brew_packages() {
   install_homebrew
+  # oauth2c moved from cloudentity/tap; newer brew requires explicit tap trust.
+  brew tap secureauthcorp/tap
+  brew trust --formula secureauthcorp/tap/oauth2c
   log "Installing brew formulae..."
   brew install $(<"$REPO_DIR/brew-packages.txt")
   log "Installing brew casks..."
@@ -71,6 +75,15 @@ install_rust() {
   fi
 }
 
+install_claude() {
+  if command -v claude >/dev/null 2>&1; then
+    log "Claude Code already installed."
+  else
+    log "Installing Claude Code..."
+    curl -fsSL https://claude.ai/install.sh | bash
+  fi
+}
+
 link_dotfiles() {
   log "Hard-linking dotfiles into $HOME..."
   local backup_dir="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
@@ -103,16 +116,18 @@ main() {
     mise) install_mise ;;
     atuin) install_atuin ;;
     rust) install_rust ;;
+    claude) install_claude ;;
     link) link_dotfiles ;;
     all)
       install_brew_packages
       install_mise
       install_atuin
       install_rust
+      install_claude
       link_dotfiles
       log "Done. Open a new shell (or 'source ~/.zshrc') to pick everything up."
       ;;
-    *) echo "usage: $0 [all|brew|mise|atuin|rust|link]" >&2; exit 1 ;;
+    *) echo "usage: $0 [all|brew|mise|atuin|rust|claude|link]" >&2; exit 1 ;;
   esac
 }
 
