@@ -9,7 +9,7 @@
 #   ./bootstrap.sh mise     # only install mise
 #   ./bootstrap.sh atuin    # only install atuin
 #   ./bootstrap.sh rust     # only install rust (rustup)
-#   ./bootstrap.sh claude   # only install Claude Code
+#   ./bootstrap.sh claude   # only install Claude Code + status line
 #
 set -euo pipefail
 
@@ -84,30 +84,56 @@ install_claude() {
   fi
 }
 
+BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+
+# link_file <path relative to repo> <dest>: hard-link, backing up whatever's in the way.
+link_file() {
+  local f="$1" src="$REPO_DIR/$1" dest="$2"
+  [ -e "$src" ] || { log "  skip $f (missing in repo)"; return; }
+
+  # Already the same inode? Nothing to do.
+  if [ "$dest" -ef "$src" ]; then
+    log "  ok   $f"
+    return
+  fi
+
+  # Back up anything real that's in the way (copy, old link, etc.).
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    mkdir -p "$(dirname "$BACKUP_DIR/$f")"
+    mv "$dest" "$BACKUP_DIR/$f"
+    log "  moved existing $f -> $BACKUP_DIR/$f"
+  fi
+
+  mkdir -p "$(dirname "$dest")"
+  ln "$src" "$dest"
+  log "  link $f -> $src"
+}
+
 link_dotfiles() {
   log "Hard-linking dotfiles into $HOME..."
-  local backup_dir="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
   for f in "${DOTFILES[@]}"; do
-    local src="$REPO_DIR/$f"
-    local dest="$HOME/$f"
-    [ -e "$src" ] || { log "  skip $f (missing in repo)"; continue; }
-
-    # Already the same inode? Nothing to do.
-    if [ "$dest" -ef "$src" ]; then
-      log "  ok   $f"
-      continue
-    fi
-
-    # Back up anything real that's in the way (copy, old link, etc.).
-    if [ -e "$dest" ] || [ -L "$dest" ]; then
-      mkdir -p "$backup_dir"
-      mv "$dest" "$backup_dir/$f"
-      log "  moved existing $f -> $backup_dir/$f"
-    fi
-
-    ln "$src" "$dest"
-    log "  link $f -> $src"
+    link_file "$f" "$HOME/$f"
   done
+}
+
+# Link the status line script and point ~/.claude/settings.json at it,
+# leaving the rest of settings.json alone.
+setup_claude_statusline() {
+  log "Setting up Claude Code status line..."
+  link_file claude/statusline.sh "$HOME/.claude/statusline.sh"
+
+  local settings="$HOME/.claude/settings.json"
+  [ -s "$settings" ] || echo '{}' >"$settings"
+  local tmp
+  tmp="$(mktemp)"
+  jq '.statusLine = {type: "command", command: "~/.claude/statusline.sh"}' "$settings" >"$tmp"
+  if cmp -s "$tmp" "$settings"; then
+    rm "$tmp"
+    log "  ok   statusLine in settings.json"
+  else
+    cat "$tmp" >"$settings" && rm "$tmp"
+    log "  set  statusLine in settings.json"
+  fi
 }
 
 main() {
@@ -116,8 +142,8 @@ main() {
     mise) install_mise ;;
     atuin) install_atuin ;;
     rust) install_rust ;;
-    claude) install_claude ;;
-    link) link_dotfiles ;;
+    claude) install_claude; setup_claude_statusline ;;
+    link) link_dotfiles; setup_claude_statusline ;;
     all)
       install_brew_packages
       install_mise
@@ -125,6 +151,7 @@ main() {
       install_rust
       install_claude
       link_dotfiles
+      setup_claude_statusline
       log "Done. Open a new shell (or 'source ~/.zshrc') to pick everything up."
       ;;
     *) echo "usage: $0 [all|brew|mise|atuin|rust|claude|link]" >&2; exit 1 ;;
